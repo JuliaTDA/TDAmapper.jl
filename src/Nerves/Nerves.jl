@@ -77,8 +77,8 @@ function make_graph(X::MetricSpace, cover::Covering, N::AbstractNerve)
           "Please implement: make_graph(::MetricSpace, ::Covering, ::$(typeof(N))) -> Graph")
 end
 
-# Index each point once per set, then count overlaps one row at a time.
-function _overlap_graph(accept, cover::Covering)
+# Index each point once per set.
+function _point_memberships(cover::Covering)
     memberships = Dict{Int,Vector{Int}}()
     for (i, points) in enumerate(cover), point in points
         sets = get!(Vector{Int}, memberships, point)
@@ -87,6 +87,11 @@ function _overlap_graph(accept, cover::Covering)
         end
     end
 
+    return memberships
+end
+
+function _overlap_graph(accept, cover::Covering)
+    memberships = _point_memberships(cover)
     graph = SimpleGraph(length(cover))
     counts = zeros(Int, length(cover))
     touched = Int[]

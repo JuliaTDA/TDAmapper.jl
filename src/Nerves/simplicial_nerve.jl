@@ -7,7 +7,7 @@ A nerve implementation returning a full `SimplicialComplex` up to dimension `max
 - `max_dim=2` also includes triangles (default)
 - Higher values include higher-dimensional simplices
 
-Note: complexity is O(n^(max_dim+1)) in the number of cover elements.
+Work scales with the subsets of cover elements containing a shared point.
 """
 struct SimplicialNerve <: AbstractNerve
     max_dim::Int
@@ -15,51 +15,45 @@ end
 
 SimplicialNerve() = SimplicialNerve(2)
 
-"""
-    _combinations(v, k)
-
-Return all k-element combinations of elements from `v` as a vector of vectors.
-"""
-function _combinations(v::AbstractVector, k::Int)
-    k == 0 && return [Int[]]
-    k == 1 && return [[x] for x in v]
-    result = Vector{Vector{eltype(v)}}()
-    for i in eachindex(v)
-        for rest in _combinations(v[(i+1):end], k - 1)
-            push!(result, [v[i]; rest])
-        end
+# Reuse a buffer while enumerating the subsets of a single point's cover sets.
+function _witness_subsets!(found::Set{NTuple{K,Int}}, sets, buffer, depth, start) where {K}
+    if depth > K
+        push!(found, ntuple(i -> buffer[i], Val(K)))
+        return nothing
     end
-    result
+    @inbounds for i in start:(length(sets) - (K - depth))
+        buffer[depth] = sets[i]
+        _witness_subsets!(found, sets, buffer, depth + 1, i + 1)
+    end
+    return nothing
+end
+
+function _nerve_layer(memberships, ::Val{K}) where {K}
+    found = Set{NTuple{K,Int}}()
+    buffer = Vector{Int}(undef, K)
+    for sets in memberships
+        _witness_subsets!(found, sets, buffer, 1, 1)
+    end
+    return collect.(sort!(collect(found)))
 end
 
 """
     make_graph(X::MetricSpace, cover::Covering, N::SimplicialNerve) -> SimplicialComplex
 
-Construct a full simplicial complex from a covering up to dimension `N.max_dim`.
-
-For each dimension d from 1 to `max_dim`, enumerate all (d+1)-subsets of cover
-element indices and add a d-simplex whenever the intersection of all cover elements
-in the subset is non-empty.
+Construct a simplicial complex up to dimension `N.max_dim`. A shared point
+witnesses each simplex formed by the cover sets containing it. Layers are
+ordered lexicographically by cover index and end after the first empty layer.
 """
 function make_graph(::MetricSpace, cover::Covering, N::SimplicialNerve)
-    n = length(cover)
-    simplices = [[[i] for i in 1:n]]  # vertices (0-simplices)
-
+    simplices = [[[i] for i in eachindex(cover)]]
+    # Points with identical memberships witness the same simplices.
+    memberships = Set(values(_point_memberships(cover)))
     for d in 1:N.max_dim
-        d_simplices = Vector{Vector{Int}}()
-        for combo in _combinations(1:n, d + 1)
-            common = cover[combo[1]]
-            for idx in combo[2:end]
-                common = intersect(common, cover[idx])
-                isempty(common) && break
-            end
-            isempty(common) || push!(d_simplices, combo)
-        end
-        push!(simplices, d_simplices)
-        isempty(d_simplices) && break  # No higher simplices possible
+        layer = _nerve_layer(memberships, Val(d + 1))
+        push!(simplices, layer)
+        isempty(layer) && break
     end
-
-    SimplicialComplex(simplices)
+    return SimplicialComplex(simplices)
 end
 
 function TDAmapper.validate(n::SimplicialNerve)
