@@ -22,6 +22,7 @@ Optionally, they may also implement:
 module ImageCovers
 
 using ..TDAmapper
+using ..TDAmapper: empty_cover
 using ..TDAmapper.IntervalCovers: AbstractIntervalCover
 using TestItems
 

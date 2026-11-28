@@ -22,7 +22,7 @@ Pairs where both cover elements are empty yield no edge.
 Point memberships identify overlapping cover elements.
 """
 function make_graph(X::MetricSpace, cover::Covering, N::JaccardNerve)
-    return _overlap_graph((count, a, b) -> count / (a + b - count) >= N.threshold, cover)
+    return _overlap_graph((count, a, b) -> count / (a + b - count) >= N.threshold, cover, length(X))
 end
 
 function TDAmapper.validate(n::JaccardNerve)

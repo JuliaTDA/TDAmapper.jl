@@ -27,7 +27,7 @@ Point memberships identify overlapping cover elements.
 """
 function make_graph(X::MetricSpace, cover::Covering, N::PercentageNerve)
     denominator = N.mode === :or ? min : max
-    return _overlap_graph((count, a, b) -> count / denominator(a, b) >= N.p, cover)
+    return _overlap_graph((count, a, b) -> count / denominator(a, b) >= N.p, cover, length(X))
 end
 
 function TDAmapper.validate(n::PercentageNerve)

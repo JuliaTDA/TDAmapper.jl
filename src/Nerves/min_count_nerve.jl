@@ -19,7 +19,7 @@ Construct a nerve graph where edges require at least `N.n` shared elements.
 Point memberships identify overlapping cover elements.
 """
 function make_graph(X::MetricSpace, cover::Covering, N::MinCountNerve)
-    return _overlap_graph((count, _, _) -> count >= N.n, cover)
+    return _overlap_graph((count, _, _) -> count >= N.n, cover, length(X))
 end
 
 function TDAmapper.validate(n::MinCountNerve)

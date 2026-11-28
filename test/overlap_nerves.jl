@@ -3,6 +3,7 @@ using TDAmapper, TDAmapper.Nerves
 
 @testset "Point-membership nerves" begin
     X = EuclideanSpace([[Float64(i)] for i in 1:100])
+    dense_points = EuclideanSpace(Float64.(1:6))
     complete = [[1, i + 1] for i in 1:96]
     for (nerve, predicate) in [
         (SimpleNerve(), (a, b, k) -> k > 0),
@@ -27,6 +28,8 @@ using TDAmapper, TDAmapper.Nerves
         graph = make_graph(X, cover, nerve)
         @test nv(graph) == length(cover)
         @test Set((src(e), dst(e)) for e in edges(graph)) == reference
+        dense_graph = make_graph(dense_points, cover, nerve)
+        @test dense_graph == graph
         @test nv(make_graph(X, Vector{Int}[], nerve)) == 0
     end
 end
