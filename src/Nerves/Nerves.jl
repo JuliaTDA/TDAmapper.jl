@@ -90,6 +90,15 @@ function _point_memberships(cover::Covering)
     return memberships
 end
 
+@inline function _finish_overlaps!(accept, graph, cover, i, size, counts, touched)
+    for j in touched
+        accept(counts[j], size, length(cover[j])) && add_edge!(graph, i, j)
+        counts[j] = 0
+    end
+    empty!(touched)
+    return nothing
+end
+
 function _overlap_graph(accept, cover::Covering)
     memberships = _point_memberships(cover)
     graph = SimpleGraph(length(cover))
@@ -108,11 +117,67 @@ function _overlap_graph(accept, cover::Covering)
                 counts[j] += 1
             end
         end
-        for j in touched
-            accept(counts[j], length(points), length(cover[j])) && add_edge!(graph, i, j)
-            counts[j] = 0
+        _finish_overlaps!(accept, graph, cover, i, length(points), counts, touched)
+    end
+    return graph
+end
+
+# Store memberships contiguously when point IDs index a dense input.
+function _indexed_memberships(cover, npoints)
+    stops = zeros(Int32, npoints)
+    positions = zeros(Int32, npoints)
+    @inbounds for (i, points) in enumerate(cover), point in points
+        1 <= point <= npoints || return nothing
+        if positions[point] != i
+            positions[point] = i
+            stops[point] += 1
         end
-        empty!(touched)
+    end
+    next = Int32(1)
+    @inbounds for point in 1:npoints
+        count = stops[point]
+        stops[point] = next
+        next += count
+    end
+    sets = Vector{Int32}(undef, next - 1)
+    fill!(positions, 0)
+    @inbounds for (i, points) in enumerate(cover), point in points
+        if positions[point] != i
+            positions[point] = i
+            sets[stops[point]] = i
+            stops[point] += 1
+        end
+    end
+    positions[1] = 1
+    @inbounds for point in 2:npoints
+        positions[point] = stops[point - 1]
+    end
+    return sets, positions, stops
+end
+
+function _overlap_graph(accept, cover::Covering, npoints)
+    total = sum(length, cover; init=0)
+    0 < npoints <= total < typemax(Int32) && length(cover) <= typemax(Int32) ||
+        return _overlap_graph(accept, cover)
+    indices = _indexed_memberships(cover, npoints)
+    isnothing(indices) && return _overlap_graph(accept, cover)
+    sets, positions, stops = indices
+    graph = SimpleGraph(length(cover))
+    counts = zeros(Int, length(cover))
+    touched = Int[]
+    @inbounds for (i, points) in enumerate(cover)
+        for point in points
+            position, stop = positions[point], stops[point]
+            # A duplicate point in this cover element already advanced the cursor.
+            position < stop && sets[position] == i || continue
+            positions[point] += 1
+            for k in (position + 1):(stop - 1)
+                j = sets[k]
+                iszero(counts[j]) && push!(touched, j)
+                counts[j] += 1
+            end
+        end
+        _finish_overlaps!(accept, graph, cover, i, length(points), counts, touched)
     end
     return graph
 end

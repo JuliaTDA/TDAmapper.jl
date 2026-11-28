@@ -47,17 +47,59 @@ Empty cells are omitted.
 function TDAmapper.make_cover(c::R2Cover)
     f1 = [t[1] for t in c.f_X]
     f2 = [t[2] for t in c.f_X]
-    intervals1 = c.cover1(f1)
-    intervals2 = c.cover2(f2)
+    return _pullback_grid(c.f_X, c.cover1(f1), c.cover2(f2))
+end
 
+function _pullback_grid(values, intervals1, intervals2)
     cover = Vector{Vector{Int}}()
     for I1 in intervals1
         for I2 in intervals2
-            cell = [i for i in eachindex(c.f_X) if c.f_X[i][1] ∈ I1 && c.f_X[i][2] ∈ I2]
+            cell = [i for i in eachindex(values) if values[i][1] ∈ I1 && values[i][2] ∈ I2]
             isempty(cell) || push!(cover, cell)
         end
     end
-    cover
+    return cover
+end
+
+function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vector{<:Interval})
+    nrows, ncols = length(intervals1), length(intervals2)
+    (isempty(values) || iszero(nrows) || iszero(ncols)) && return empty_cover(0)
+    rows, cols = _interval_index(intervals1), _interval_index(intervals2)
+    # Use dense storage when the number of possible cells is modest.
+    if nrows <= max(64, length(values) ÷ 4) ÷ ncols
+        cover = empty_cover(nrows * ncols)
+        _fill_pullback_grid!(cover, values, rows, cols, ncols)
+        return filter!(!isempty, cover)
+    end
+    cells = Dict{Tuple{Int,Int},Vector{Int}}()
+    _fill_pullback_grid!(cells, values, rows, cols, ncols)
+    return [cells[cell] for cell in sort!(collect(keys(cells)))]
+end
+
+function _interval_matches!(matches, intervals::Vector, value)
+    empty!(matches)
+    for (j, interval) in enumerate(intervals)
+        value ∈ interval && push!(matches, j)
+    end
+    return matches
+end
+
+_interval_matches!(matches, index::Union{_OrderedIntervals,_HintedIntervals}, value) = _matching_intervals(index, value)
+
+@inline _grid_members(cells::Vector, row, col, ncols) = @inbounds cells[(row - 1) * ncols + col]
+@inline _grid_members(cells::Dict, row, col, ncols) = get!(Vector{Int}, cells, (row, col))
+
+function _fill_pullback_grid!(cells, values, rows, cols, ncols)
+    row_matches, col_matches = Int[], Int[]
+    for (i, (x, y)) in enumerate(values)
+        matching_rows = _interval_matches!(row_matches, rows, x)
+        isempty(matching_rows) && continue
+        matching_cols = _interval_matches!(col_matches, cols, y)
+        for row in matching_rows, col in matching_cols
+            push!(_grid_members(cells, row, col, ncols), i)
+        end
+    end
+    return cells
 end
 
 function TDAmapper.validate(c::R2Cover)
@@ -78,4 +120,19 @@ end
     # Each point should appear in at least one cell
     all_indices = vcat(cover...)
     @test all(i -> i ∈ all_indices, 1:4)
+end
+
+@testitem "Grid pullback preserves ordering and overlapping memberships" begin
+    using TDAmapper.ImageCovers, TDAmapper.IntervalCovers
+
+    values = [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 0.0), (Inf, NaN), (-0.0, -0.0)]
+    for count in (3, 12)
+        for second in ([Interval(i, i + 1.0) for i in 0.0:(count - 1)],
+                       [Interval(0.0, count - i) for i in 0.0:(count - 1)])
+            first = [Interval(i / 2, (i + 2) / 2) for i in 0:(count - 1)]
+            expected = [[i for (i, (x, y)) in enumerate(values) if x ∈ row && y ∈ col]
+                        for row in first for col in second]
+            @test make_cover(R2Cover(values, ManualCover(first), ManualCover(second))) == filter!(!isempty, expected)
+        end
+    end
 end

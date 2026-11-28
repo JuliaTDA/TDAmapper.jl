@@ -43,7 +43,7 @@ graph = make_graph(X, cover, nerve)
 ```
 """
 function make_graph(X::MetricSpace, cover::Covering, N::SimpleNerve)
-    return _overlap_graph((count, _, _) -> count > 0, cover)
+    return _overlap_graph((count, _, _) -> count > 0, cover, length(X))
 end
 
 TDAmapper.validate(::SimpleNerve) = nothing

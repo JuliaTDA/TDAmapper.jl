@@ -5,6 +5,17 @@ Notable changes to TDAmapper are recorded here.
 ## Unreleased
 
 - Build intersection nerves from point memberships and eliminate concurrent writes to packed adjacency bits.
+- Store point-to-cover memberships contiguously when point IDs index the input,
+  reducing allocation in the simple and weighted graph nerves.
+- Find pullback memberships by binary search in ordered interval covers.
+  For near-regular floating-point intervals, verify estimated positions
+  against the exact bounds.
+  Construct two-dimensional covers from each point's matching axis intervals.
+- Stream Euclidean DBSCAN neighborhood queries and collect each group's
+  members once. Certify isolated cliques with a bounding box and a wider
+  radius query. For one-dimensional inputs with minimum sizes of one,
+  find exact components by sorting coordinates and checking consecutive gaps.
+- Assemble integer-labeled refined cover groups in first-occurrence order.
 
 - Add `ada_mapper` through a TDARipserer extension. Refine the lens cover using
   persistent H₁ loops and expose the critical intervals for inspection.

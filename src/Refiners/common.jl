@@ -89,14 +89,7 @@ function refine_cover(X::MetricSpace, C::Covering, R)
         if isempty(ids)
             per_element[i] = Vector{Vector{Int}}()
         else
-            # Get cluster assignments for points in this cover element
-            cluster_ids = R(X[ids])
-
-            # Get unique cluster IDs (unique preserves first occurrence order)
-            unique_clusters = unique(cluster_ids)
-
-            # Map each cluster back to original indices
-            per_element[i] = [ids[findall(==(cl_id), cluster_ids)] for cl_id in unique_clusters]
+            per_element[i] = _cluster_members(ids, R(X[ids]))
         end
     end
 
@@ -105,5 +98,38 @@ function refine_cover(X::MetricSpace, C::Covering, R)
     # cluster-assignment vector (e.g. `DBscan` calls `create_outlier_cluster`).
     # By the time we have flattened to point-index sets, the label-0 information
     # is gone, so no further outlier handling is needed here.
-    reduce(vcat, per_element; init=Vector{Vector{Int}}())
+    return isempty(per_element) ? Vector{Int}[] : reduce(vcat, per_element)
+end
+
+_cluster_members(ids, labels) = [ids[findall(==(label), labels)] for label in unique(labels)]
+
+function _cluster_members(ids, labels::Vector{T}) where {T<:Integer}
+    isempty(labels) && return Vector{Int}[]
+    low, high = extrema(labels)
+    slots = 1 <= low && high <= length(labels) ? zeros(Int, Int(high)) : Dict{T,Int}()
+    return _cluster_members(ids, labels, slots)
+end
+
+function _cluster_members(ids, labels, slots)
+    clusters = Vector{Int}[]
+    for (i, label) in enumerate(labels)
+        slot = get(slots, label, 0)
+        if iszero(slot)
+            push!(clusters, Int[])
+            slot = length(clusters)
+            slots[label] = slot
+        end
+        push!(clusters[slot], ids[i])
+    end
+    return clusters
+end
+
+@testitem "Refinement groups labels in first-occurrence order" begin
+    using TDAmapper.Refiners
+
+    ids = [14, 8, 2, 8, 36, 21]
+    for labels in ([4, 2, 4, 4, 1, 2], Int32[-7, 30, -7, -7, 0, 30])
+        @test Refiners._cluster_members(ids, labels) == [[14, 2, 8], [8, 21], [36]]
+    end
+    @test isempty(Refiners._cluster_members(Int[], Int[]))
 end

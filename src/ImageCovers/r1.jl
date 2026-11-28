@@ -99,24 +99,107 @@ covering = make_cover(img_cov)  # Returns [[1], [2], [3]]
 """
 # extend method from main module
 function TDAmapper.make_cover(img_cov::R1Cover)
-    n = length(img_cov.f_X)
-    m = length(img_cov.U)
+    return _pullback_line(img_cov.f_X, _interval_index(img_cov.U), length(img_cov.U))
+end
 
-    # Early return for edge cases
-    m == 0 && return Vector{Int}[]
-    n == 0 && return [Int[] for _ in 1:m]
+struct _OrderedIntervals{I<:Interval}
+    intervals::Vector{I}
+end
 
-    # Single-pass algorithm: iterate over points once, assign to matching intervals
-    cover = [Int[] for _ in 1:m]
+function _interval_index(intervals::Vector{<:Interval})
+    length(intervals) >= 8 || return intervals
+    @inbounds for i in 2:length(intervals)
+        previous, current = intervals[i - 1], intervals[i]
+        previous.a <= current.a && previous.b <= current.b || return intervals
+    end
+    return _hint_interval_index(_OrderedIntervals(intervals))
+end
 
-    @inbounds for (i, val) in enumerate(img_cov.f_X)
-        for (j, interval) in enumerate(img_cov.U)
-            if val ∈ interval
-                push!(cover[j], i)
-            end
+struct _HintedIntervals{I}
+    binary::I
+    lower_origin::Float64
+    lower_inverse::Float64
+    upper_origin::Float64
+    upper_inverse::Float64
+end
+
+_hint_interval_index(index) = index
+
+function _hint_interval_index(index::_OrderedIntervals{<:Interval{<:Union{Float32,Float64}}})
+    intervals = index.intervals
+    n = length(intervals)
+    a, b = Float64(intervals[1].a), Float64(intervals[1].b)
+    lower = (n - 1) / (Float64(last(intervals).a) - a)
+    upper = (n - 1) / (Float64(last(intervals).b) - b)
+    all(x -> isfinite(x) && x > 0, (lower, upper)) || return index
+    @inbounds for (i, interval) in enumerate(intervals)
+        abs((Float64(interval.a) - a) * lower - (i - 1)) <= 0.5 || return index
+        abs((Float64(interval.b) - b) * upper - (i - 1)) <= 0.5 || return index
+    end
+    return _HintedIntervals(index, a, lower, b, upper)
+end
+
+@inline function _interval_cut(before, lo, hi)
+    while lo < hi
+        mid = lo + (hi - lo) ÷ 2
+        if before(mid)
+            lo = mid + 1
+        else
+            hi = mid
         end
     end
+    return lo
+end
 
+@inline function _hinted_cut(before, value, origin, inverse, count)
+    coordinate = clamp((Float64(value) - origin) * inverse, 0.0, Float64(count - 1))
+    guess = unsafe_trunc(Int, coordinate) + 1
+    # Check the exact closed endpoints before accepting the approximation.
+    if before(guess)
+        next = guess + 1
+        (next > count || !before(next)) && return next
+        return _interval_cut(before, next + 1, count + 1)
+    end
+    (guess == 1 || before(guess - 1)) && return guess
+    return _interval_cut(before, 1, guess - 1)
+end
+
+@inline function _matching_intervals(index::_HintedIntervals, value::Union{Float32,Float64})
+    isnan(value) && return 1:0
+    intervals = index.binary.intervals
+    count = length(intervals)
+    first = _hinted_cut(i -> (@inbounds intervals[i].b) < value,
+                        value, index.upper_origin, index.upper_inverse, count)
+    last = _hinted_cut(i -> (@inbounds intervals[i].a) <= value,
+                       value, index.lower_origin, index.lower_inverse, count) - 1
+    return first:last
+end
+
+@inline _matching_intervals(index::_HintedIntervals, value) = _matching_intervals(index.binary, value)
+
+@inline function _matching_intervals(index::_OrderedIntervals, value)
+    intervals = index.intervals
+    stop = length(intervals) + 1
+    # Search both closed endpoints, with ordinary comparisons for signed zeros.
+    first = _interval_cut(i -> !(value <= (@inbounds intervals[i].b)), 1, stop)
+    last = _interval_cut(i -> (@inbounds intervals[i].a) <= value, first, stop) - 1
+    return first:last
+end
+
+function _pullback_line(values, intervals::Vector, count)
+    cover = empty_cover(count)
+    isempty(cover) && return cover
+    @inbounds for (i, value) in enumerate(values), (j, interval) in enumerate(intervals)
+        value ∈ interval && push!(cover[j], i)
+    end
+    return cover
+end
+
+function _pullback_line(values, index::Union{_OrderedIntervals,_HintedIntervals}, count)
+    cover = empty_cover(count)
+    @inbounds for (i, value) in enumerate(values), j in _matching_intervals(index, value)
+        push!(cover[j], i)
+    end
     return cover
 end
 
@@ -164,4 +247,31 @@ end
     cover = make_cover(img_cov)
    
     @test cover == []
+end
+
+@testitem "Ordered pullback includes exact interval endpoints" begin
+    using TDAmapper.ImageCovers
+
+    intervals = [Interval(-Inf, -1.0), Interval(-2.0, -0.0), Interval(-1.0, 0.0),
+                 Interval(0.0, 0.0), Interval(0.0, 0.0), Interval(0.0, 0.5),
+                 Interval(0.5, 1.0), Interval(1.0, Inf)]
+    values = [0.0, -Inf, Inf, -0.0, 0.5, prevfloat(0.5), nextfloat(0.5), -1.0, NaN]
+    expected = [findall(x -> x ∈ interval, values) for interval in intervals]
+    @test make_cover(R1Cover(values, intervals)) == expected
+    @test make_cover(R1Cover(values, reverse(intervals))) == reverse(expected)
+end
+
+@testitem "Hinted interval lookup verifies exact boundaries" begin
+    using TDAmapper.ImageCovers
+
+    for T in (Float32, Float64)
+        intervals = [Interval(T(i) - T(0.75), T(i) + T(0.75)) for i in 1:32]
+        @test ImageCovers._interval_index(intervals) isa ImageCovers._HintedIntervals
+        values = T[-Inf, Inf, NaN]
+        for interval in intervals, bound in (interval.a, interval.b)
+            append!(values, (prevfloat(bound), bound, nextfloat(bound)))
+        end
+        reference = [findall(x -> x ∈ interval, values) for interval in intervals]
+        @test make_cover(R1Cover(values, intervals)) == reference
+    end
 end
