@@ -28,6 +28,7 @@ makedocs(;
         "Tables and node interpretation" => "tables.md",
         "Parameter selection" => "parameters.md",
         "Examples" => [
+            "Audit the evidence for an edge" => "examples/edge_evidence.md",
             "Diabetes Dataset" => "examples/diabetes.md",
         ],
         "API Reference" => "api.md",

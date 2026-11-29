@@ -4,6 +4,14 @@ Mapper compresses observations into overlapping groups and draws their relations
 
 TDAmapper implements classical Mapper, Ball Mapper, interchangeable cover/refiner/nerve strategies, table integration, and graph-persistence objectives for learning filters. It reexports MetricSpaces' public geometric operations.
 
+## Which observations hold an edge together?
+
+![Three windows over a transect. One station supports the first link and five support the second. The graph below shows which link survives when an edge requires two stations.](assets/edge-evidence.png)
+
+Change one overlap rule and trace the result to the original station IDs. The
+[executed edge audit](examples/edge_evidence.md) shows why two covers with the
+same interval widths can have very different evidence for their links.
+
 ## A circle viewed through its first coordinate
 
 ```@example mapper_home
@@ -30,6 +38,7 @@ Intervals in the first coordinate gather nearby levels of the circle. Clustering
 | Understand the cover → cluster → nerve pipeline | [Classical Mapper](@ref) |
 | Use landmarks and balls without a filter | [Ball Mapper](@ref) |
 | Compare covers, refiners, and overlap rules | [Strategies and multivariate filters](@ref) |
+| Find which records support a link | [Audit the evidence for an edge](examples/edge_evidence.md) |
 | Build a custom strategy | [Extending the Mapper pipeline](@ref) |
 | Read a table and summarize graph nodes | [Tables and node interpretation](@ref) |
 | Learn a scalar filter with graph persistence | [Differentiable Mapper and graph persistence](@ref), [Nonlinear Mapper filters](@ref) |

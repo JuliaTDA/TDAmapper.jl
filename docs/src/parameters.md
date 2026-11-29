@@ -44,6 +44,9 @@ Record coverage and node sizes as well as counts. Two graphs with equal counts n
 
 These are tendencies, not monotonic guarantees for the full pipeline. Geometry, distribution, and boundary placement matter.
 
+The [coastal station example](examples/edge_evidence.md) holds the cover and
+memberships fixed and shows how to trace a removed link to its shared station.
+
 ## Troubleshooting
 
 | Symptom | Check |
