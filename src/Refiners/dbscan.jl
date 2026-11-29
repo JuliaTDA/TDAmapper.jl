@@ -85,6 +85,18 @@ function _streaming_dbscan(cl, points::EuclideanSpace{1,T}) where {T}
     return _streaming_tree_dbscan(cl, points)
 end
 
+include("grid_dbscan.jl")
+
+function _streaming_dbscan(cl, points::EuclideanSpace{2,Float64})
+    if cl.radius isa Float64 && cl.min_neighbors == 1 && cl.min_cluster_size == 1 &&
+       1024 <= length(points) < typemax(Int32) &&
+       !iszero(_dbscan_normal_radius_squared(cl.radius, Float64))
+        labels = _dbscan_grid_components(points, cl.radius)
+        labels === nothing || return labels
+    end
+    return _streaming_tree_dbscan(cl, points)
+end
+
 _streaming_dbscan(cl, points) = _streaming_tree_dbscan(cl, points)
 
 function _dbscan_line_components(points, radius_squared)
@@ -227,4 +239,31 @@ end
         @test refiner(points) == Refiners._reference_dbscan(refiner, points)
         @test refiner(points)[1:7] == [1, 2, 1, 2, 3, 4, 4]
     end
+end
+
+@testitem "Grid DBscan preserves components and threshold fallback" begin
+    using Random, TDAmapper.Refiners
+
+    rng = MersenneTwister(8431)
+    coords = rand(rng, 2, 1300)
+    coords[:, 1300] = coords[:, 1]
+    for radius in (0.05, 0.1, 0.2, 2.0)
+        points = EuclideanSpace(coords)
+        refiner = DBscan(; radius)
+        @test Refiners._dbscan_grid_components(points, radius) ==
+              Refiners._streaming_tree_dbscan(refiner, points)
+        @test refiner(points) == Refiners._reference_dbscan(refiner, points)
+    end
+
+    points = EuclideanSpace(repeat([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0],
+                                   [0.0, 1.0]], inner=256))
+    radius = 0.5
+    @test isnothing(Refiners._dbscan_grid_components(points, radius))
+    refiner = DBscan(; radius)
+    @test refiner(points) == Refiners._reference_dbscan(refiner, points)
+
+    # Adjacent grid cells can be dense even when no edge connects them.
+    points = EuclideanSpace(repeat([[0.0, 0.0], [0.65, 0.15]], inner=512))
+    @test isnothing(Refiners._dbscan_grid_components(points, radius))
+    @test refiner(points) == vcat(fill(1, 512), fill(2, 512))
 end
