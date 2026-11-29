@@ -5,6 +5,12 @@
 
 Mapper graphs, Ball Mapper, interchangeable strategies, tabular interpretation, and differentiable graph-persistence objectives in Julia.
 
+![Synthetic station locations, three cover windows, and the mapper graph under two overlap thresholds.](docs/src/assets/edge-evidence.png)
+
+One link in this graph comes from a single observation. Follow the
+[edge audit](docs/src/examples/edge_evidence.md) to recover that observation
+and see what happens when every link needs at least two shared stations.
+
 ## Installation
 
 Use sibling source checkouts; these packages may not resolve through the General registry. From their parent directory:
@@ -40,6 +46,7 @@ The pipeline is **cover → refine → nerve**. `M.X` holds the original observa
 
 ## Guides and reference
 
+- [Audit the evidence for an edge](docs/src/examples/edge_evidence.md): compare two nerve rules and trace links to their observation IDs.
 - [Getting started](docs/src/getting_started.md), [Classical Mapper](docs/src/mapper.md), and [Ball Mapper](docs/src/ballmapper.md): runnable first workflows and mathematical conventions.
 - [Strategies and two filters](docs/src/strategies.md): all built-in covers, refiners, and nerve rules.
 - [Custom strategies](docs/src/generalization.md): implement each pipeline interface.
