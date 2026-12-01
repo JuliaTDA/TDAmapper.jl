@@ -20,6 +20,35 @@ using TDAmapper, TDAmapper.ImageCovers, TDAmapper.IntervalCovers
         ManualCover(regular), ManualCover(regular))))
 end
 
+@testset "Grid interval lookup preserves closed endpoints" begin
+    regular = [Interval(x, x + 1.0) for x in -3.5:0.5:4.0]
+    irregular = [Interval(exp2(x), exp2(x) * 1.5) for x in -8:6]
+    singletons = [Interval(x, x) for x in Float32.(-127:127)]
+    extended = [Interval(-Inf, first(regular).b); regular[2:end-1]; Interval(last(regular).a, Inf)]
+    for intervals in (regular, irregular, singletons, extended)
+        exact = ImageCovers._interval_index(intervals)
+        bins = ImageCovers._grid_interval_bins(exact)
+        @test bins isa ImageCovers._GridIntervalBins
+        values = [-Inf, Inf, NaN, -0.0, 0.0]
+        for interval in intervals, endpoint in Float64.((interval.a, interval.b))
+            append!(values, (prevfloat(endpoint), endpoint, nextfloat(endpoint)))
+        end
+        @test all(value -> ImageCovers._matching_intervals(bins, value) ==
+                          findall(interval -> value in interval, intervals), values)
+    end
+
+    for intervals in (fill(Interval(-Inf, Inf), 8), fill(Interval(0.0, 0.0), 8),
+                      [Interval(x, x + 1.0) for x in 1.0:256.0])
+        exact = ImageCovers._interval_index(intervals)
+        @test ImageCovers._grid_interval_bins(exact) === exact
+    end
+
+    exact = ImageCovers._interval_index(regular)
+    points = fill((0.0, 0.125), 256)
+    @test ImageCovers._grid_interval_bins(exact, points, Val(1)) === exact
+    @test ImageCovers._grid_interval_bins(exact, points, Val(2)) isa ImageCovers._GridIntervalBins
+end
+
 @testset "Axis fitting preserves 2D cover members" begin
     points = [(-0.0, 3.0), (0.0, -0.0), (4.0, 0.0), (1.0, 1.0),
               (2.0, 4.0), (1.0, 1.0), (prevfloat(1.0), nextfloat(2.0))]

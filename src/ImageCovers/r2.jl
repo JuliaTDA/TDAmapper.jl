@@ -94,6 +94,8 @@ function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vect
     # Use dense storage when the number of possible cells is modest.
     if nrows <= max(64, length(values) ÷ 4) ÷ ncols
         if length(values) >= 131_072 && !(rows isa Vector || cols isa Vector)
+            rows = _grid_interval_bins(rows, values, Val(1))
+            cols = _grid_interval_bins(cols, values, Val(2))
             # Four byte-sized endpoints per point use at most 1 MiB.
             if length(values) <= 262_144 && max(nrows, ncols) <= typemax(UInt8)
                 return _pullback_grid_cached(values, rows, cols, nrows, ncols)
@@ -107,6 +109,80 @@ function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vect
     cells = Dict{Tuple{Int,Int},Vector{Int}}()
     _fill_pullback_grid!(cells, values, rows, cols, ncols)
     return [cells[cell] for cell in sort!(collect(keys(cells)))]
+end
+
+struct _GridIntervalBins{I}
+    exact::I
+    origin::Float64
+    scale::Float64
+    last_bin::Float64
+    ranges::Vector{UInt16}
+end
+
+@inline function _grid_bin(value, origin, scale, last_bin)
+    return unsafe_trunc(Int, clamp((value - origin) * scale, 0.0, last_bin)) + 1
+end
+
+_grid_interval_bins(index::_OrderedIntervals) = _grid_interval_bins(index, index.intervals)
+_grid_interval_bins(index::_HintedIntervals) = _grid_interval_bins(index, index.binary.intervals)
+_grid_interval_bins(index, _) = index
+
+function _grid_interval_bins(index, intervals::Vector{<:Interval{<:Union{Float32,Float64}}})
+    length(intervals) <= typemax(UInt8) || return index
+    origin = Float64(first(intervals).a)
+    upper = Float64(last(intervals).b)
+    if !isfinite(upper - origin)
+        # The outer bins can handle unbounded tails through the exact search.
+        origin = Float64(first(intervals).b)
+        upper = Float64(last(intervals).a)
+    end
+    bin_count = min(4_096, 128 * length(intervals))
+    step = (upper - origin) / bin_count
+    scale = inv(step)
+    0.0 < step < Inf && 0.0 < scale < Inf || return index
+    last_bin = Float64(bin_count - 1)
+    # Each entry stores two one-based endpoints. Zero requests an exact search.
+    ranges = zeros(UInt16, bin_count)
+    @inbounds for bin in eachindex(ranges)
+        value = origin + (bin - 0.5) * step
+        if isfinite(value) && _grid_bin(value, origin, scale, last_bin) == bin
+            matches = _matching_intervals(index, value)
+            ranges[bin] = isempty(matches) ? 0x0100 : (UInt16(first(matches)) << 8) | UInt16(last(matches))
+        end
+    end
+    # The bin mapping is monotone. Membership is constant within a bin unless it contains an endpoint.
+    @inbounds for interval in intervals
+        ranges[_grid_bin(Float64(interval.a), origin, scale, last_bin)] = 0
+        ranges[_grid_bin(Float64(interval.b), origin, scale, last_bin)] = 0
+    end
+    return _GridIntervalBins(index, origin, scale, last_bin, ranges)
+end
+
+function _grid_interval_bins(index, values, ::Val{A}) where {A}
+    bins = _grid_interval_bins(index)
+    bins isa _GridIntervalBins || return bins
+    # Skip the table when the lens often lands on bins that still need a search.
+    budget = 32
+    @inbounds for i in 1:cld(length(values), 128):length(values)
+        value = values[i][A]
+        if !isnan(value) && iszero(_grid_bin_range(bins, value))
+            budget -= 1
+            iszero(budget) && return index
+        end
+    end
+    return bins
+end
+
+@inline function _grid_bin_range(index::_GridIntervalBins, value)
+    bin = _grid_bin(value, index.origin, index.scale, index.last_bin)
+    return @inbounds index.ranges[bin]
+end
+
+@inline function _matching_intervals(index::_GridIntervalBins, value::Float64)
+    isnan(value) && return 1:0
+    code = _grid_bin_range(index, value)
+    iszero(code) && return _matching_intervals(index.exact, value)
+    return Int(code >> 8):Int(code & 0x00ff)
 end
 
 function _pullback_grid_exact(values, rows, cols, nrows, ncols)
