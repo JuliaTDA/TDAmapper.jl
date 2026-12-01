@@ -102,9 +102,9 @@ function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vect
             end
             return _pullback_grid_exact(values, rows, cols, nrows, ncols)
         end
-        cover = empty_cover(nrows * ncols)
+        cover = Vector{Vector{Int}}(undef, nrows * ncols)
         _fill_pullback_grid!(cover, values, rows, cols, ncols)
-        return filter!(!isempty, cover)
+        return _compact_grid_cover!(cover)
     end
     cells = Dict{Tuple{Int,Int},Vector{Int}}()
     _fill_pullback_grid!(cells, values, rows, cols, ncols)
@@ -188,10 +188,32 @@ end
 function _pullback_grid_exact(values, rows, cols, nrows, ncols)
     slots = zeros(Int, nrows * ncols)
     _fill_pullback_grid_exact!(nothing, slots, values, rows, cols, ncols)
-    cover = [Vector{Int}(undef, n) for n in slots]
+    cover = _allocate_grid_members(slots)
     fill!(slots, 0)
     _fill_pullback_grid_exact!(cover, slots, values, rows, cols, ncols)
-    return filter!(!isempty, cover)
+    return _compact_grid_cover!(cover)
+end
+
+function _allocate_grid_members(slots)
+    cover = Vector{Vector{Int}}(undef, length(slots))
+    @inbounds for cell in eachindex(slots)
+        n = slots[cell]
+        iszero(n) || (cover[cell] = Vector{Int}(undef, n))
+    end
+    return cover
+end
+
+function _compact_grid_cover!(cover)
+    first_empty = findfirst(cell -> !isassigned(cover, cell), eachindex(cover))
+    isnothing(first_empty) && return cover
+    next = first_empty
+    @inbounds for cell in (first_empty + 1):length(cover)
+        if isassigned(cover, cell)
+            cover[next] = cover[cell]
+            next += 1
+        end
+    end
+    return resize!(cover, next - 1)
 end
 
 function _fill_pullback_grid_exact!(cover, slots, values, rows, cols, ncols)
@@ -224,7 +246,7 @@ function _pullback_grid_cached(values, rows, cols, nrows, ncols)
             slots[(row - 1) * ncols + col] += 1
         end
     end
-    cover = [Vector{Int}(undef, n) for n in slots]
+    cover = _allocate_grid_members(slots)
     fill!(slots, 0)
     @inbounds for (i, (first_row, last_row, first_col, last_col)) in enumerate(ranges)
         for row in Int(first_row):Int(last_row), col in Int(first_col):Int(last_col)
@@ -233,7 +255,7 @@ function _pullback_grid_cached(values, rows, cols, nrows, ncols)
             cover[cell][slots[cell]] = i
         end
     end
-    return filter!(!isempty, cover)
+    return _compact_grid_cover!(cover)
 end
 
 function _interval_matches!(matches, intervals::Vector, value)
@@ -246,7 +268,14 @@ end
 
 _interval_matches!(matches, index::Union{_OrderedIntervals,_HintedIntervals}, value) = _matching_intervals(index, value)
 
-@inline _grid_members(cells::Vector, row, col, ncols) = @inbounds cells[(row - 1) * ncols + col]
+@inline function _grid_members(cells::Vector, row, col, ncols)
+    cell = (row - 1) * ncols + col
+    if !isassigned(cells, cell)
+        @inbounds cells[cell] = Int[]
+    end
+    return @inbounds cells[cell]
+end
+
 @inline _grid_members(cells::Dict, row, col, ncols) = get!(Vector{Int}, cells, (row, col))
 
 function _fill_pullback_grid!(cells, values, rows, cols, ncols)

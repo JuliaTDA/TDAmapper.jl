@@ -20,6 +20,21 @@ using TDAmapper, TDAmapper.ImageCovers, TDAmapper.IntervalCovers
         ManualCover(regular), ManualCover(regular))))
 end
 
+@testset "Grid pullbacks omit unoccupied cells in cell order" begin
+    axes = ManualCover([Interval(x, x + 0.5) for x in 0.0:15.0])
+    pattern = [(3.25, 1.25), (-1.0, -1.0), (3.25, 1.25), (0.25, 14.5),
+               (8.0, 7.0), (NaN, 4.0), (15.5, 15.5)]
+    for copies in (256, 18_725, 37_450)
+        points = repeat(pattern, copies)
+        expected = [[i for i in eachindex(points) if mod1(i, length(pattern)) in offsets]
+                    for offsets in ((4,), (1, 3), (5,), (7,))]
+        cover = make_cover(R2Cover(points, axes, axes))
+        @test cover == expected
+        push!(cover[1], 0)
+        @test cover[2:end] == expected[2:end]
+    end
+end
+
 @testset "Grid interval lookup preserves closed endpoints" begin
     regular = [Interval(x, x + 1.0) for x in -3.5:0.5:4.0]
     irregular = [Interval(exp2(x), exp2(x) * 1.5) for x in -8:6]
