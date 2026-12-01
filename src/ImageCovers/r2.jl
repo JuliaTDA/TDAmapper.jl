@@ -1,3 +1,6 @@
+using ..IntervalCovers: Uniform, ManualCover, LogarithmicCover, QuantileCover,
+    _uniform_intervals, _logarithmic_intervals, _quantile_intervals
+
 """
     R2Cover{C1<:AbstractIntervalCover, C2<:AbstractIntervalCover} <: AbstractImageCover
 
@@ -48,6 +51,29 @@ function TDAmapper.make_cover(c::R2Cover)
     f1 = [t[1] for t in c.f_X]
     f2 = [t[2] for t in c.f_X]
     return _pullback_grid(c.f_X, c.cover1(f1), c.cover2(f2))
+end
+
+const _AxisFitCover = Union{Uniform,ManualCover,LogarithmicCover,QuantileCover}
+
+function TDAmapper.make_cover(c::R2Cover{<:_AxisFitCover,<:_AxisFitCover})
+    rows = _fit_grid_axis(c.cover1, c.f_X, Val(1))
+    cols = _fit_grid_axis(c.cover2, c.f_X, Val(2))
+    return _pullback_grid(c.f_X, rows, cols)
+end
+
+_fit_grid_axis(c::ManualCover, points, axis) = c.intervals
+
+function _fit_grid_axis(c::Uniform, points, ::Val{A}) where {A}
+    return _uniform_intervals(() -> extrema(point -> point[A], points), c.length, c.expansion)
+end
+
+function _fit_grid_axis(c::LogarithmicCover, points, ::Val{A}) where {A}
+    return _logarithmic_intervals(() -> extrema(point -> point[A], points), c.n_intervals, c.expansion)
+end
+
+function _fit_grid_axis(c::QuantileCover, points, ::Val{A}) where {A}
+    # The projected vector belongs to this fit and can be sorted in place.
+    return _quantile_intervals(() -> sort!([point[A] for point in points]), c.n_intervals, c.expansion)
 end
 
 function _pullback_grid(values, intervals1, intervals2)

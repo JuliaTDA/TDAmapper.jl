@@ -91,10 +91,14 @@ function uniform(
     x::Vector{<:Real}
     ; length::Integer=10, expansion::Real=0.25
 )
+    return _uniform_intervals(() -> extrema(x), length, expansion)
+end
+
+function _uniform_intervals(bounds, length, expansion)
     length > 1 || throw(ArgumentError("`length` must be greater than 1"))
     expansion >= 0 || throw(ArgumentError("`expansion` must be non-negative"))
 
-    division = range(extrema(x)..., length=length)
+    division = range(bounds()..., length=length)
     radius = ((division[2] - division[1]) / 2) * (1 + expansion)
 
     return [Interval(i - radius, i + radius) for i ∈ division]

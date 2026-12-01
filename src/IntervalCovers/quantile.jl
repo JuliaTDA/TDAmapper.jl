@@ -58,10 +58,14 @@ function quantile_cover(
     x::Vector{<:Real}
     ; n_intervals::Integer=10, expansion::Real=0.25
 )
+    return _quantile_intervals(() -> sort(x), n_intervals, expansion)
+end
+
+function _quantile_intervals(sorted_values, n_intervals, expansion)
     n_intervals > 1 || throw(ArgumentError("`n_intervals` must be greater than 1"))
     expansion >= 0 || throw(ArgumentError("`expansion` must be non-negative"))
 
-    sorted = sort(x)
+    sorted = sorted_values()
     n = length(sorted)
     probs = range(0, 1, length=n_intervals + 1)
     breakpoints = map(probs) do p

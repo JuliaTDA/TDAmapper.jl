@@ -19,3 +19,41 @@ using TDAmapper, TDAmapper.ImageCovers, TDAmapper.IntervalCovers
     @test isempty(make_cover(R2Cover(fill((10.0, 10.0), length(points)),
         ManualCover(regular), ManualCover(regular))))
 end
+
+@testset "Axis fitting preserves 2D cover members" begin
+    points = [(-0.0, 3.0), (0.0, -0.0), (4.0, 0.0), (1.0, 1.0),
+              (2.0, 4.0), (1.0, 1.0), (prevfloat(1.0), nextfloat(2.0))]
+    snapshot = copy(points)
+    covers = (Uniform(length=3, expansion=0.25), LogarithmicCover(n_intervals=4),
+              QuantileCover(n_intervals=4), ManualCover([0.0, 0.5, 4.0]))
+    x, y = first.(points), last.(points)
+    for cover1 in covers, cover2 in covers
+        rows, cols = cover1(x), cover2(y)
+        expected = [[i for (i, (u, v)) in enumerate(points) if u in row && v in col]
+                    for row in rows for col in cols]
+        @test make_cover(R2Cover(points, cover1, cover2)) == filter!(!isempty, expected)
+    end
+    @test isequal(points, snapshot)
+    @test isequal(x, first.(snapshot))
+    @test isequal(y, last.(snapshot))
+end
+
+struct _SnapshotCover{F} <: AbstractIntervalCover
+    seen::Vector{Vector{Float64}}
+    on_fit::F
+end
+
+function (cover::_SnapshotCover)(values::Vector{Float64})
+    push!(cover.seen, copy(values))
+    cover.on_fit()
+    return [Interval(-Inf, Inf)]
+end
+
+@testset "Custom 2D covers receive independent projections" begin
+    points = [(1.0, 2.0), (3.0, 4.0)]
+    seen = Vector{Float64}[]
+    first = _SnapshotCover(seen, () -> (points[1] = (5.0, 6.0)))
+    second = _SnapshotCover(seen, () -> nothing)
+    @test make_cover(R2Cover(f_X=points, cover1=first, cover2=second)) == [[1, 2]]
+    @test seen == [[1.0, 3.0], [2.0, 4.0]]
+end

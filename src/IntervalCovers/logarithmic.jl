@@ -62,10 +62,14 @@ function logarithmic_cover(
     x::Vector{<:Real}
     ; n_intervals::Integer=10, expansion::Real=0.25
 )
+    return _logarithmic_intervals(() -> extrema(x), n_intervals, expansion)
+end
+
+function _logarithmic_intervals(bounds, n_intervals, expansion)
     n_intervals > 1 || throw(ArgumentError("`n_intervals` must be greater than 1"))
     expansion >= 0 || throw(ArgumentError("`expansion` must be non-negative"))
 
-    min_x, max_x = extrema(x)
+    min_x, max_x = bounds()
     shift = 1 - min_x  # shift so minimum maps to 1
 
     log_min = log(1.0)  # = 0
