@@ -173,6 +173,59 @@ function _one_pass_overlap_graph(accept, cover, npoints, total)
     return graph
 end
 
+const _NERVE_POINT_BLOCK = 32_768
+
+function _try_blocked_overlap_graph(accept, cover, npoints)
+    nsets = length(cover)
+    # The upper triangle costs at most as much as a full vector of heads.
+    npoints >= 262_144 && nsets <= 1_024 && nsets * (nsets - 1) ÷ 2 <= npoints ||
+        return nothing
+    return _blocked_overlap_graph(accept, cover, npoints, _NERVE_POINT_BLOCK)
+end
+
+function _blocked_overlap_graph(accept, cover, npoints, block_size)
+    for points in cover
+        isempty(points) && continue
+        1 <= first(points) <= last(points) <= npoints && issorted(points) || return nothing
+    end
+
+    nsets = length(cover)
+    offsets = [i * (i - 1) ÷ 2 for i in 0:(nsets - 1)]
+    counts = zeros(Int32, nsets * (nsets - 1) ÷ 2)
+    positions = ones(Int, nsets)
+    heads = zeros(Int32, min(block_size, npoints))
+    links = NTuple{2,Int32}[]
+    @inbounds for start in 1:block_size:npoints
+        stop = start + min(block_size - 1, npoints - start)
+        fill!(heads, 0)
+        empty!(links)
+        for (i, points) in enumerate(cover)
+            offset = offsets[i]
+            position = positions[i]
+            while position <= length(points) && points[position] <= stop
+                point = points[position] - start + 1
+                cursor = _link_nerve_membership!(heads, links, point, i)
+                while cursor < 0
+                    j, cursor = links[-cursor]
+                    counts[offset + j] += Int32(1)
+                end
+                iszero(cursor) || (counts[offset + cursor] += Int32(1))
+                position += 1
+            end
+            positions[i] = position
+        end
+    end
+
+    graph = SimpleGraph(nsets)
+    @inbounds for i in eachindex(cover), j in 1:(i - 1)
+        count = counts[offsets[i] + j]
+        if count > 0 && accept(Int(count), length(cover[j]), length(cover[i]))
+            add_edge!(graph, j, i)
+        end
+    end
+    return graph
+end
+
 # Store memberships contiguously when point IDs index a dense input.
 function _indexed_memberships(cover, npoints)
     stops = zeros(Int32, npoints)
@@ -212,6 +265,8 @@ function _overlap_graph(accept, cover::Covering, npoints)
         return _overlap_graph(accept, cover)
     # Many memberships per point favor contiguous lists over linked traversal.
     if total - npoints <= npoints
+        graph = _try_blocked_overlap_graph(accept, cover, npoints)
+        graph === nothing || return graph
         graph = _one_pass_overlap_graph(accept, cover, npoints, total)
         return isnothing(graph) ? _overlap_graph(accept, cover) : graph
     end

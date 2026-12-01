@@ -46,6 +46,10 @@ function make_graph(X::MetricSpace, cover::Covering, N::SimpleNerve)
     npoints = length(X)
     total = sum(length, cover; init=0)
     if 0 < npoints <= total < typemax(Int32) && length(cover) <= typemax(Int32)
+        if total - npoints <= npoints
+            graph = _try_blocked_overlap_graph((_, _, _) -> true, cover, npoints)
+            graph === nothing || return graph
+        end
         graph = _one_pass_simple_nerve(cover, npoints, total)
         graph === nothing || return graph
     end

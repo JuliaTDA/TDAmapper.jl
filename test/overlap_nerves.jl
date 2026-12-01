@@ -34,6 +34,18 @@ using TDAmapper, TDAmapper.Nerves
     end
 end
 
+@testset "Blocked nerves accumulate distinct members across point blocks" begin
+    cover = [[1, 1, 5, 9], [1, 5, 9, 13], [5, 8, 8, 9], Int[], [8, 13]]
+    for accept in ((_, _, _) -> true,
+                   (count, _, _) -> count >= 3,
+                   (count, a, b) -> count / (a + b - count) >= 0.5)
+        reference = Nerves._overlap_graph(accept, cover)
+        @test Nerves._blocked_overlap_graph(accept, cover, 13, 4) == reference
+        @test Nerves._blocked_overlap_graph(accept, [[1, 9, 5, 13]], 13, 4) === nothing
+        @test Nerves._blocked_overlap_graph(accept, [[1, 14]], 13, 4) === nothing
+    end
+end
+
 @testset "Counted nerves on low-overlap covers" begin
     X = EuclideanSpace(Float64.(1:12))
     for cover in ([[2, 1, 2], [1, 2, 3], [4, 1, 2, 1], Int[], collect(5:12)],
