@@ -196,9 +196,27 @@ function _pullback_line(values, intervals::Vector, count)
 end
 
 function _pullback_line(values, index::Union{_OrderedIntervals,_HintedIntervals}, count)
+    # A second scan pays off once the member vectors are large.
+    if length(values) ÷ count >= 8_192
+        return _pullback_line_exact(values, index, count)
+    end
     cover = empty_cover(count)
     @inbounds for (i, value) in enumerate(values), j in _matching_intervals(index, value)
         push!(cover[j], i)
+    end
+    return cover
+end
+
+function _pullback_line_exact(values, index, count)
+    slots = zeros(Int, count)
+    @inbounds for value in values, j in _matching_intervals(index, value)
+        slots[j] += 1
+    end
+    cover = [Vector{Int}(undef, n) for n in slots]
+    fill!(slots, 0)
+    @inbounds for (i, value) in enumerate(values), j in _matching_intervals(index, value)
+        slots[j] += 1
+        cover[j][slots[j]] = i
     end
     return cover
 end

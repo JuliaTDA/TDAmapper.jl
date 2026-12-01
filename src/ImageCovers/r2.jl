@@ -67,6 +67,13 @@ function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vect
     rows, cols = _interval_index(intervals1), _interval_index(intervals2)
     # Use dense storage when the number of possible cells is modest.
     if nrows <= max(64, length(values) ÷ 4) ÷ ncols
+        if length(values) >= 131_072 && !(rows isa Vector || cols isa Vector)
+            # Four byte-sized endpoints per point use at most 1 MiB.
+            if length(values) <= 262_144 && max(nrows, ncols) <= typemax(UInt8)
+                return _pullback_grid_cached(values, rows, cols, nrows, ncols)
+            end
+            return _pullback_grid_exact(values, rows, cols, nrows, ncols)
+        end
         cover = empty_cover(nrows * ncols)
         _fill_pullback_grid!(cover, values, rows, cols, ncols)
         return filter!(!isempty, cover)
@@ -74,6 +81,57 @@ function _pullback_grid(values, intervals1::Vector{<:Interval}, intervals2::Vect
     cells = Dict{Tuple{Int,Int},Vector{Int}}()
     _fill_pullback_grid!(cells, values, rows, cols, ncols)
     return [cells[cell] for cell in sort!(collect(keys(cells)))]
+end
+
+function _pullback_grid_exact(values, rows, cols, nrows, ncols)
+    slots = zeros(Int, nrows * ncols)
+    _fill_pullback_grid_exact!(nothing, slots, values, rows, cols, ncols)
+    cover = [Vector{Int}(undef, n) for n in slots]
+    fill!(slots, 0)
+    _fill_pullback_grid_exact!(cover, slots, values, rows, cols, ncols)
+    return filter!(!isempty, cover)
+end
+
+function _fill_pullback_grid_exact!(cover, slots, values, rows, cols, ncols)
+    @inbounds for (i, (x, y)) in enumerate(values)
+        matching_rows = _matching_intervals(rows, x)
+        isempty(matching_rows) && continue
+        matching_cols = _matching_intervals(cols, y)
+        for row in matching_rows, col in matching_cols
+            cell = (row - 1) * ncols + col
+            slots[cell] += 1
+            isnothing(cover) || (cover[cell][slots[cell]] = i)
+        end
+    end
+    return nothing
+end
+
+function _pullback_grid_cached(values, rows, cols, nrows, ncols)
+    slots = zeros(Int, nrows * ncols)
+    ranges = Vector{NTuple{4,UInt8}}(undef, length(values))
+    @inbounds for (i, (x, y)) in enumerate(values)
+        matching_rows = _matching_intervals(rows, x)
+        matching_cols = _matching_intervals(cols, y)
+        if isempty(matching_rows) || isempty(matching_cols)
+            ranges[i] = (0x01, 0x00, 0x01, 0x00)
+            continue
+        end
+        ranges[i] = (first(matching_rows), last(matching_rows),
+                     first(matching_cols), last(matching_cols))
+        for row in matching_rows, col in matching_cols
+            slots[(row - 1) * ncols + col] += 1
+        end
+    end
+    cover = [Vector{Int}(undef, n) for n in slots]
+    fill!(slots, 0)
+    @inbounds for (i, (first_row, last_row, first_col, last_col)) in enumerate(ranges)
+        for row in Int(first_row):Int(last_row), col in Int(first_col):Int(last_col)
+            cell = (row - 1) * ncols + col
+            slots[cell] += 1
+            cover[cell][slots[cell]] = i
+        end
+    end
+    return filter!(!isempty, cover)
 end
 
 function _interval_matches!(matches, intervals::Vector, value)

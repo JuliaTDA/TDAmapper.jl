@@ -15,6 +15,7 @@ Aqua.test_all(TDAmapper;persistent_tasks=(tmax=300,))
 
 include("test_neural_filters.jl")
 include("overlap_nerves.jl")
+include("pullback_covers.jl")
 
 @testset "Integration tests" begin
     @testset "End-to-end classical mapper on sphere" begin
