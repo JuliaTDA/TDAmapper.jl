@@ -56,28 +56,11 @@ function _one_pass_simple_nerve(cover, npoints, total)
     graph = SimpleGraph(length(cover))
     heads = zeros(Int32, npoints)
     seen = zeros(Int32, length(cover))
-    # A point with one membership stores the set directly. Later sets append
-    # a link whose negative index distinguishes it from a set identifier.
     links = NTuple{2,Int32}[]
     sizehint!(links, min(total - npoints, npoints))
     @inbounds for (i, points) in enumerate(cover), point in points
         1 <= point <= npoints || return nothing
-        cursor = heads[point]
-        if iszero(cursor)
-            heads[point] = i
-            continue
-        end
-        if cursor < 0
-            j, rest = links[-cursor]
-            j == i && continue
-            if seen[j] != i
-                seen[j] = i
-                add_edge!(graph, j, i)
-            end
-            cursor = rest
-        elseif cursor == i
-            continue
-        end
+        cursor = _link_nerve_membership!(heads, links, point, i)
         while cursor < 0
             j, cursor = links[-cursor]
             if seen[j] != i
@@ -85,12 +68,10 @@ function _one_pass_simple_nerve(cover, npoints, total)
                 add_edge!(graph, j, i)
             end
         end
-        if seen[cursor] != i
+        if !iszero(cursor) && seen[cursor] != i
             seen[cursor] = i
             add_edge!(graph, cursor, i)
         end
-        push!(links, (Int32(i), heads[point]))
-        heads[point] = -Int32(length(links))
     end
     return graph
 end

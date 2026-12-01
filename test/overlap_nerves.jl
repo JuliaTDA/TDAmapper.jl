@@ -33,3 +33,22 @@ using TDAmapper, TDAmapper.Nerves
         @test nv(make_graph(X, Vector{Int}[], nerve)) == 0
     end
 end
+
+@testset "Counted nerves on low-overlap covers" begin
+    X = EuclideanSpace(Float64.(1:12))
+    for cover in ([[2, 1, 2], [1, 2, 3], [4, 1, 2, 1], Int[], collect(5:12)],
+                  [[13, 1, 13], [13, 1, 2], [4, 13, 1, 13], Int[], collect(5:12)])
+        for (nerve, accepts) in (
+            (MinCountNerve(2), (k, a, b) -> k >= 2),
+            (JaccardNerve(0.4), (k, a, b) -> k / (a + b - k) >= 0.4),
+            (PercentageNerve(0.6, :or), (k, a, b) -> k / min(a, b) >= 0.6),
+            (PercentageNerve(0.6, :and), (k, a, b) -> k / max(a, b) >= 0.6),
+        )
+            expected = Set((i, j) for i in eachindex(cover) for j in (i + 1):length(cover)
+                if !isempty(cover[i]) && !isempty(cover[j]) &&
+                accepts(length(intersect(cover[i], cover[j])), length(cover[i]), length(cover[j])))
+            graph = make_graph(X, cover, nerve)
+            @test Set((src(e), dst(e)) for e in edges(graph)) == expected
+        end
+    end
+end

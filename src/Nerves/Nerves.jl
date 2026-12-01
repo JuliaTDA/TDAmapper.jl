@@ -122,6 +122,57 @@ function _overlap_graph(accept, cover::Covering)
     return graph
 end
 
+# A first membership lives in the point's head. Later memberships prepend
+# a link, whose negative index distinguishes it from a cover element ID.
+@inline function _link_nerve_membership!(heads, links, point, i)
+    @inbounds cursor = heads[point]
+    if cursor == i || (cursor < 0 && @inbounds(links[-cursor][1]) == i)
+        return Int32(0)
+    end
+    if iszero(cursor)
+        @inbounds heads[point] = i
+    else
+        push!(links, (Int32(i), cursor))
+        @inbounds heads[point] = -Int32(length(links))
+    end
+    return cursor
+end
+
+@inline function _count_nerve_overlap!(counts, touched, j)
+    @inbounds begin
+        iszero(counts[j]) && push!(touched, j)
+        counts[j] += 1
+    end
+    return nothing
+end
+
+function _one_pass_overlap_graph(accept, cover, npoints, total)
+    graph = SimpleGraph(length(cover))
+    heads = zeros(Int32, npoints)
+    links = NTuple{2,Int32}[]
+    sizehint!(links, total - npoints)
+    counts = zeros(Int, length(cover))
+    touched = Int32[]
+    @inbounds for (i, points) in enumerate(cover)
+        for point in points
+            1 <= point <= npoints || return nothing
+            cursor = _link_nerve_membership!(heads, links, point, i)
+            iszero(cursor) && continue
+            while cursor < 0
+                j, cursor = links[-cursor]
+                _count_nerve_overlap!(counts, touched, j)
+            end
+            _count_nerve_overlap!(counts, touched, cursor)
+        end
+        for j in touched
+            accept(counts[j], length(cover[j]), length(points)) && add_edge!(graph, j, i)
+            counts[j] = 0
+        end
+        empty!(touched)
+    end
+    return graph
+end
+
 # Store memberships contiguously when point IDs index a dense input.
 function _indexed_memberships(cover, npoints)
     stops = zeros(Int32, npoints)
@@ -159,6 +210,11 @@ function _overlap_graph(accept, cover::Covering, npoints)
     total = sum(length, cover; init=0)
     0 < npoints <= total < typemax(Int32) && length(cover) <= typemax(Int32) ||
         return _overlap_graph(accept, cover)
+    # Many memberships per point favor contiguous lists over linked traversal.
+    if total - npoints <= npoints
+        graph = _one_pass_overlap_graph(accept, cover, npoints, total)
+        return isnothing(graph) ? _overlap_graph(accept, cover) : graph
+    end
     indices = _indexed_memberships(cover, npoints)
     isnothing(indices) && return _overlap_graph(accept, cover)
     sets, positions, stops = indices
