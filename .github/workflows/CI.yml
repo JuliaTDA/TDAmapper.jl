@@ -21,13 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version:
-          - '1.9'      # minimum supported
-          - '1'        # latest stable 1.x
-        os:
-          - ubuntu-latest
-        arch:
-          - x64
+        include:
+          # Julia 1.9's libopenlibm fails to load with glibc 2.41 and newer.
+          - version: '1.9'
+            os: ubuntu-24.04
+            arch: x64
+          - version: '1'
+            os: ubuntu-latest
+            arch: x64
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
