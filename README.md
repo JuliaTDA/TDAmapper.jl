@@ -1,7 +1,7 @@
 # TDAmapper.jl
 
 [![Build Status](https://github.com/JuliaTDA/TDAmapper.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/JuliaTDA/TDAmapper.jl/actions/workflows/CI.yml?query=branch%3Amain)
-[![Documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliatda.github.io/TDAmapper.jl/)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliatda.github.io/TDAmapper.jl/dev/)
 
 Mapper graphs, Ball Mapper, interchangeable strategies, tabular interpretation, and differentiable graph-persistence objectives in Julia.
 
@@ -54,7 +54,7 @@ The pipeline is **cover → refine → nerve**. `M.X` holds the original observa
 - [Differentiable Mapper](docs/src/differentiable.md) and [nonlinear filters](docs/src/neural_filters.md): objectives, optional adapters, and learning limitations.
 - [Parameter selection](docs/src/parameters.md) and [API reference](docs/src/api.md).
 
-The [documentation site](https://juliatda.github.io/TDAmapper.jl/) renders these guides. The source Markdown links above also work in a checkout.
+The [documentation site](https://juliatda.github.io/TDAmapper.jl/dev/) renders these guides. The source Markdown links above also work in a checkout.
 
 ## Development
 

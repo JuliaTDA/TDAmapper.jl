@@ -15,6 +15,6 @@ TDAmapper = {path = ".."}
 
 [compat]
 Documenter = "1"
-DocumenterVitepress = "0.1, 0.2"
+DocumenterVitepress = "0.3.10"
 Graphs = "1"
 Tables = "1"

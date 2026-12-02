@@ -1,19 +1,23 @@
 using TDAmapper
 using Documenter
-using DocumenterVitepress
 
 DocMeta.setdocmeta!(TDAmapper, :DocTestSetup, :(using TDAmapper); recursive=true)
 
+include("site.jl")
+
+repo = "github.com/JuliaTDA/TDAmapper.jl"
+branch = "main"
+publish = get(ENV, "CI", "false") == "true" || get(ENV, "JULIATDA_DOCS_DEPLOY", "false") == "true"
+previews = true
+format = julia_tda_format(repo, branch, "Build Mapper and Ball Mapper graphs. Trace their nodes, branches and edges back to the observations they summarize."; publish, previews)
+
 makedocs(;
+    root=@__DIR__,
     checkdocs = :exports,
     modules = [TDAmapper],
     authors = "Guilherme Vituri <56522687+vituri@users.noreply.github.com> and contributors",
     sitename = "TDAmapper.jl",
-    format = DocumenterVitepress.MarkdownVitepress(
-        repo = "https://github.com/JuliaTDA/TDAmapper.jl", # this must be the full URL!
-        devbranch = "main",
-        devurl = "dev",
-    ),
+    format,
     pages = [
         "Home" => "index.md",
         "Getting started" => "getting_started.md",
@@ -36,11 +40,9 @@ makedocs(;
     warnonly = [:missing_docs, :cross_references],
 )
 
-if get(ENV, "CI", "false") == "true" || get(ENV, "JULIATDA_DOCS_DEPLOY", "false") == "true"
-    DocumenterVitepress.deploydocs(;
-        repo = "github.com/JuliaTDA/TDAmapper.jl",
-        devbranch = "main",
-        target = "build", # this is where Vitepress will generate the final website
-        push_preview = true,
-    )
+build = joinpath(@__DIR__, "build")
+finish_julia_tda_docs(build)
+
+if format.deploy_decision.all_ok
+    DocumenterVitepress.deploydocs(; root=@__DIR__, repo, target=build, devbranch=branch, push_preview=previews)
 end

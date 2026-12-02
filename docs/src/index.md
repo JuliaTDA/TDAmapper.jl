@@ -1,4 +1,11 @@
-# TDAmapper.jl
+```@raw html
+---
+layout: home
+title: "TDAmapper.jl"
+description: "Build Mapper and Ball Mapper graphs. Trace their nodes, branches and edges back to the observations they summarize."
+landing: {"heading": "From observations to Mapper graphs", "summary": "Build Mapper and Ball Mapper graphs. Trace their nodes, branches and edges back to the observations they summarize.", "actions": [{"text": "Start the guide", "link": "/getting_started.html"}, {"text": "API reference", "link": "/api.html"}], "figure": {"text": "Which observations support an edge?", "link": "/examples/edge_evidence.html", "alt": "Overlapping windows along a transect and the graph edges supported by shared observations."}, "guides": [{"text": "Classical Mapper", "link": "/mapper.html", "detail": "Follow a filter, cover and clustering through to a graph."}, {"text": "Ball Mapper", "link": "/ballmapper.html", "detail": "Summarize neighborhoods around landmark points."}, {"text": "Tables and node interpretation", "link": "/tables.html", "detail": "Connect the groups in a graph to the rows in your data."}]}
+---
+```
 
 Mapper compresses observations into overlapping groups and draws their relationships as a graph. A node represents a group of **original observations**; an edge records that two groups share observations. This lets you inspect branches, connected groups, and cycles while retaining a route back to the data.
 
@@ -6,7 +13,6 @@ TDAmapper implements classical Mapper, Ball Mapper, interchangeable cover/refine
 
 ## Which observations hold an edge together?
 
-![Three windows over a transect. One station supports the first link and five support the second. The graph below shows which link survives when an edge requires two stations.](assets/edge-evidence.png)
 
 Change one overlap rule and trace the result to the original station IDs. The
 [executed edge audit](examples/edge_evidence.md) shows why two covers with the
