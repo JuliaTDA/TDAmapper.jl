@@ -15,28 +15,6 @@ end
 
 SimplicialNerve() = SimplicialNerve(2)
 
-# Reuse a buffer while enumerating the subsets of a single point's cover sets.
-function _witness_subsets!(found::Set{NTuple{K,Int}}, sets, buffer, depth, start) where {K}
-    if depth > K
-        push!(found, ntuple(i -> buffer[i], Val(K)))
-        return nothing
-    end
-    @inbounds for i in start:(length(sets) - (K - depth))
-        buffer[depth] = sets[i]
-        _witness_subsets!(found, sets, buffer, depth + 1, i + 1)
-    end
-    return nothing
-end
-
-function _nerve_layer(memberships, ::Val{K}) where {K}
-    found = Set{NTuple{K,Int}}()
-    buffer = Vector{Int}(undef, K)
-    for sets in memberships
-        _witness_subsets!(found, sets, buffer, 1, 1)
-    end
-    return collect.(sort!(collect(found)))
-end
-
 """
     make_graph(X::MetricSpace, cover::Covering, N::SimplicialNerve) -> SimplicialComplex
 
@@ -45,15 +23,7 @@ witnesses each simplex formed by the cover sets containing it. Layers are
 ordered lexicographically by cover index and end after the first empty layer.
 """
 function make_graph(::MetricSpace, cover::Covering, N::SimplicialNerve)
-    simplices = [[[i] for i in eachindex(cover)]]
-    # Points with identical memberships witness the same simplices.
-    memberships = Set(values(_point_memberships(cover)))
-    for d in 1:N.max_dim
-        layer = _nerve_layer(memberships, Val(d + 1))
-        push!(simplices, layer)
-        isempty(layer) && break
-    end
-    return SimplicialComplex(simplices)
+    return SimplicialComplex(nerve_simplices(cover, max(0, N.max_dim)))
 end
 
 function TDAmapper.validate(n::SimplicialNerve)

@@ -48,6 +48,49 @@ The filter's middle intervals contain two arcs: one above and one below the hori
 
 The shaded strip spans the observed filter values of one middle pullback. Its two refined groups are highlighted in the same colors on the right. Each node is placed at the mean of its original points and grows with its member count. Edges come from the Mapper nerve. [Julia plotting script](https://github.com/JuliaTDA/TDAmapper.jl/blob/main/docs/render_circle_mapper.jl).
 
+## When a triangle in the graph is a hole
+
+Use `SimplicialNerve()` to retain faces. The covers below have the same
+pairwise intersections. Only the second has a point shared by all three
+sets. That point fills the triangle in the nerve and removes its loop.
+
+```@example explicit_nerve
+using TDAmapper, TDAmapper.Nerves, TDAplots, CairoMakie
+
+X = EuclideanSpace(collect(1.0:4.0))
+cover = [[1, 2], [2, 3], [1, 3]]
+K = make_graph(X, cover, SimplicialNerve())
+L = make_graph(X, [union(group, [4]) for group in cover], SimplicialNerve())
+layout = [(-1., 0.), (1., 0.), (0., sqrt(3))]
+
+fig = Figure(size=(740, 315))
+for (i, (nerve, title)) in enumerate(((K, "The loop survives"), (L, "A face fills the loop")))
+    ax = Axis(fig[1, i]; title, aspect=DataAspect())
+    simplicial_plot!(ax, nerve, layout; vertex_labels=true, markersize=10)
+    limits!(ax, -1.35, 1.35, -.25, 2.)
+    hidedecorations!(ax)
+    hidespines!(ax)
+end
+fig
+```
+
+`TDARipserer.Custom(nerve)` assigns time zero to every simplex. Infinite
+intervals report ordinary homology. To add a filtration, pass a function
+`birth` that assigns every face a time no later than its cofaces.
+
+```@example explicit_nerve
+using TDARipserer: Custom, ripserer
+
+loop = ripserer(Custom(K); dim_max=1)[2]
+filled = ripserer(Custom(L); dim_max=1)[2]
+@assert length(loop) == 1 && isinf(only(loop).death)
+@assert isempty(filled)
+
+graded = ripserer(Custom(L; birth=s -> length(s) - 1); dim_max=1)[2]
+@assert graded == [(1, 2)]
+(loop=loop, filled=filled, graded=graded)
+```
+
 ## Read nodes as groups, edges as shared observations
 
 ```@example mapper_circle

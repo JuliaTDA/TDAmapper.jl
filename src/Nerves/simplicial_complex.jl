@@ -15,7 +15,7 @@ end
 SimplicialComplex(n_verts::Int) = SimplicialComplex([[[i] for i in 1:n_verts]])
 
 """Number of vertices (0-simplices)."""
-n_vertices(sc::SimplicialComplex) = length(sc.simplices[1])
+n_vertices(sc::SimplicialComplex) = isempty(sc.simplices) ? 0 : length(sc.simplices[1])
 
 """Number of edges (1-simplices)."""
 n_edges(sc::SimplicialComplex) = length(sc.simplices) >= 2 ? length(sc.simplices[2]) : 0
@@ -23,11 +23,27 @@ n_edges(sc::SimplicialComplex) = length(sc.simplices) >= 2 ? length(sc.simplices
 """Number of triangles (2-simplices)."""
 n_triangles(sc::SimplicialComplex) = length(sc.simplices) >= 3 ? length(sc.simplices[3]) : 0
 
-"""Maximum dimension of simplices in the complex."""
-dim(sc::SimplicialComplex) = length(sc.simplices) - 1
+"""Maximum dimension of simplices in the complex, or `-1` for an empty complex."""
+dim(sc::SimplicialComplex) = something(findlast(!isempty, sc.simplices), 0) - 1
+
+function MetricSpaces.simplices(sc::SimplicialComplex, d::Integer)
+    0 <= d < length(sc.simplices) || return ()
+    return (Tuple(s) for s in sc.simplices[d + 1])
+end
 
 function Base.show(io::IO, sc::SimplicialComplex)
     print(io, "SimplicialComplex with $(n_vertices(sc)) vertices, $(n_edges(sc)) edges, $(n_triangles(sc)) triangles (dim=$(dim(sc)))")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", sc::SimplicialComplex)
+    d = dim(sc)
+    d < 0 && return print(io, "Empty SimplicialComplex")
+    print(io, "SimplicialComplex (dimension ", d, ')')
+    for k in 0:d
+        layer = sc.simplices[k + 1]
+        print(io, "\n  Dimension ", k, "   ", length(layer))
+        isempty(layer) || print(io, "   e.g. ", Tuple(first(layer)))
+    end
 end
 
 @testitem "SimplicialComplex" begin

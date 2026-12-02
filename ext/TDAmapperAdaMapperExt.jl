@@ -9,7 +9,38 @@ using TDAmapper: EuclideanSpace, Interval, as_matrix
 using TDAmapper.ImageCovers: R1Cover
 using TDAmapper.IntervalCovers: Uniform
 using TDAmapper.Refiners: DBscan
-using TDAmapper.Nerves: SimpleNerve
+using TDAmapper.Nerves: SimpleNerve, SimplicialComplex, dim
+
+"""
+    TDARipserer.Custom(nerve::SimplicialComplex; birth=s -> 0, threshold=nothing)
+
+Convert an explicit Mapper nerve to a one-parameter filtration. `birth` maps
+each simplex tuple to a finite real grade and must give faces no later grades
+than their cofaces. The default places the entire nerve at time zero, so
+essential intervals describe its ordinary homology. When a threshold removes
+vertices, remaining vertex labels are compacted in ascending order.
+"""
+function PH.Custom(nerve::SimplicialComplex; birth=s -> 0, threshold=nothing)
+    grades = Dict(s => birth(s) for d in 0:dim(nerve) for s in TM.simplices(nerve, d))
+    isempty(grades) && throw(ArgumentError("a filtration needs at least one vertex"))
+    all(t -> t isa Real && isfinite(t), values(grades)) ||
+        throw(ArgumentError("simplex birth grades must be finite real numbers"))
+    for (s, t) in grades
+        length(s) == 1 && continue
+        for k in eachindex(s)
+            face = ntuple(i -> s[i < k ? i : i + 1], length(s) - 1)
+            haskey(grades, face) || throw(ArgumentError("missing face $face of $s"))
+            grades[face] <= t || throw(ArgumentError("face $face is born after $s"))
+        end
+    end
+    limit = isnothing(threshold) ? maximum(values(grades)) : threshold
+    vertices = sort!([only(s) for (s, t) in grades if length(s) == 1 && t <= limit])
+    isempty(vertices) && throw(ArgumentError("the threshold excludes every vertex"))
+    labels = Dict(v => i for (i, v) in enumerate(vertices))
+    pairs = [map(v -> labels[v], s) => first(promote(t, limit))
+        for (s, t) in grades if t <= limit]
+    return PH.Custom(pairs; threshold=limit)
+end
 
 function _knn_graph(distances, k)
     graph = Graph(size(distances, 1))

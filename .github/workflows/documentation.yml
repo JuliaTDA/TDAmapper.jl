@@ -31,6 +31,9 @@ jobs:
             using Pkg
             Pkg.develop([
               PackageSpec(url = "https://github.com/JuliaTDA/MetricSpaces.jl"),
+              PackageSpec(url = "https://github.com/JuliaTDA/PersistenceDiagrams.jl"),
+              PackageSpec(url = "https://github.com/JuliaTDA/Ripserer.jl"),
+              PackageSpec(url = "https://github.com/JuliaTDA/TDAplots.jl"),
               PackageSpec(path = pwd()),
             ])
             Pkg.instantiate()'
