@@ -39,6 +39,32 @@
   --jtd-focus: #c7a7f4;
 }
 
+@media (min-width: 960px) {
+  :root:has(.VPContent.has-sidebar) {
+    --vp-sidebar-width: 260px;
+  }
+}
+
+@media (min-width: 1440px) {
+  /* VitePress folds its outer gutter into the sidebar at this breakpoint. */
+  :root:has(.VPContent.has-sidebar) {
+    --vp-layout-max-width: clamp(1440px, calc(100vw - 48px), 1840px);
+  }
+
+  .VPDoc.has-sidebar.has-aside > .container {
+    max-width: 1184px;
+    justify-content: flex-start;
+  }
+
+  .VPDoc.has-sidebar.has-aside > .container > .content {
+    max-width: 752px;
+  }
+
+  .VPDoc.has-sidebar.has-aside > .container > .aside {
+    flex: 0 1 256px;
+  }
+}
+
 :where(a, button, input):focus-visible {
   outline: 2px solid var(--jtd-focus);
   outline-offset: 3px;
@@ -63,6 +89,10 @@
 .VPSidebar .VPSidebarItem.level-0 > .item > .text {
   font-size: .94rem;
   font-weight: 700;
+}
+
+.VPSidebar .VPSidebarItem.level-1 > .item > .link {
+  padding-inline: 10px;
 }
 
 .VPSidebar .VPSidebarItem.is-active > .item > .link {

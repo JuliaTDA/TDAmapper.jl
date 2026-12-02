@@ -44,6 +44,10 @@ M = classical_mapper(X, image_cover, refiner)
 
 The filter's middle intervals contain two arcs: one above and one below the horizontal axis. Euclidean clustering splits them; near the extreme coordinates the arcs connect. Each cover element is clustered independently, and the resulting subsets still refer to the original observation indices.
 
+![Two panels show the actual circle example. A vertical strip selects two separate arcs. Their Mapper nodes are highlighted in the same colors on a cycle, with edges joining groups that share observations.](assets/circle-mapper.png)
+
+The shaded strip spans the observed filter values of one middle pullback. Its two refined groups are highlighted in the same colors on the right. Each node is placed at the mean of its original points and grows with its member count. Edges come from the Mapper nerve. [Julia plotting script](https://github.com/JuliaTDA/TDAmapper.jl/blob/main/docs/render_circle_mapper.jl).
+
 ## Read nodes as groups, edges as shared observations
 
 ```@example mapper_circle
